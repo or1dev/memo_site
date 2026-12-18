@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>リストメモ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:#fff;color:#1c1c1e;font-family:"Inter","Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",system-ui,sans-serif;min-height:100vh;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+.band{background:linear-gradient(135deg,#ffd84a 0%,#ffb800 100%);height:76px;padding:16px 20px;border-radius:0 0 22px 22px;box-shadow:0 6px 18px rgba(255,184,0,.28)}
+.band h1,.title{margin:0;font-size:22px;font-weight:700;letter-spacing:.04em;color:#fff;line-height:1.3;text-shadow:0 1px 3px rgba(120,80,0,.25)}
+.title{width:100%;background:transparent;border:0;outline:0;font-family:inherit;padding:0;cursor:text}
+.title:focus{border-bottom:2px solid #fff}
+.nav{padding:10px 12px}
+.btn{background:none;border:0;font:inherit;font-size:18px;font-weight:500;padding:8px 12px;cursor:pointer;color:#1c1c1e;border-radius:6px}
+.btn:hover{background:#f0f0f0}
+.rule{height:1px;background:#000;margin-top:24px}
+.sub{padding:16px 16px 4px;font-size:14px;color:#777}
+.row{display:flex;align-items:center;gap:8px;min-height:48px;padding:6px 16px;font-size:18px}
+.row:hover{background:#f0f0f0}
+.link{cursor:pointer}
+.grow{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.x{background:none;border:0;font:inherit;font-size:20px;color:#888;cursor:pointer;padding:4px 10px;border-radius:6px}
+.x:hover{color:#c62828}
+.tr{display:grid;grid-template-columns:28px minmax(0,1fr) 96px 76px;min-height:48px;padding:0 16px;font-size:17px}
+.tr:hover{background:#f0f0f0}
+.h,.dot{display:flex;align-items:center;justify-content:center;font-size:18px;user-select:none}
+.h{cursor:grab;touch-action:none;color:#333}
+.dot{color:#ccc}
+.c{display:flex;align-items:center;padding:8px 12px;border-right:1px solid #222;word-break:break-all}
+.item .c{cursor:text}
+.unit{cursor:pointer;border-bottom:1px dotted #999}
+.inp .in{grid-column:2/5}
+.in{min-width:0;font:inherit;border:1px solid transparent;border-bottom-color:#ccc;border-radius:6px;padding:6px 10px;margin:6px 0;background:transparent;outline:0}
+.in:focus{border-color:#ffb800}
+.in.err{border:2px solid #e53935}
+.msg{color:#e53935;font-size:13px;padding:0 16px 4px 56px}
+.drag{background:#e8e8e8;box-shadow:0 2px 10px rgba(0,0,0,.2)}
+.tr.swipe,.tr.swipe:hover{background:#ffd6d6}
+.total .c{font-weight:700}
+select{font:inherit;font-size:16px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const K='listmemo.v1';
+let S=null;
+try{S=JSON.parse(localStorage.getItem(K))}catch(e){}
+if(!S||!Array.isArray(S.lists))S={lists:[],no:0};
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
+const g=id=>document.getElementById(id);
+const app=g('app');
+let cur=null,editId=null;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const UNITS=['点','本','個','袋','パック','箱','枚','丁','匹','玉','缶','ロール','杯'];
+
+/* 商品辞書: [正式名, 単位, 別名...] */
+const DICT=[['牛乳','本','ぎゅうにゅう','みるく'],['卵','パック','たまご','玉子'],['食パン','袋','しょくぱん','ぱん'],['米','袋','こめ','おこめ'],
+['水','本','みず'],['お茶','本','おちゃ'],['ジュース','本','じゅーす'],['コーヒー','缶','こーひー','珈琲'],['ビール','缶','びーる'],
+['りんご','個','林檎'],['みかん','個','蜜柑'],['バナナ','本','ばなな'],['トマト','個','とまと'],['玉ねぎ','個','たまねぎ','玉葱'],
+['にんじん','本','人参'],['じゃがいも','個','馬鈴薯'],['キャベツ','玉','きゃべつ'],['レタス','玉','れたす'],['きゅうり','本','胡瓜'],
+['ねぎ','本','長ねぎ','葱'],['豆腐','丁','とうふ'],['納豆','パック','なっとう'],['豚肉','パック','ぶたにく'],['鶏肉','パック','とりにく'],
+['牛肉','パック','ぎゅうにく'],['魚','匹','さかな'],['ティッシュ','箱','てぃっしゅ'],['トイレットペーパー','ロール','といれっとぺーぱー'],
+['歯ブラシ','本','はぶらし'],['洗剤','個','せんざい'],['電池','本','でんち'],['うどん','玉'],['ラーメン','袋','らーめん'],
+['味噌','パック','みそ'],['醤油','本','しょうゆ'],['砂糖','袋','さとう'],['塩','袋','しお'],['油','本','あぶら','サラダ油'],
+['バター','個','ばたー'],['チーズ','袋','ちーず'],['ヨーグルト','個','よーぐると']];
+/* ひらがな・カタカナ・全角半角のゆれを吸収するキー */
+const key=s=>s.normalize('NFKC').replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96)).replace(/ー/g,'う').replace(/\s/g,'').toLowerCase();
+const MAP=new Map();
+DICT.forEach(d=>[d[0],...d.slice(2)].forEach(a=>MAP.set(key(a),d)));
+
+/* 「名前、値段、本数」→ 商品オブジェクト。失敗時は null */
+function parse(t){
+  const p=t.normalize('NFKC').split(/[,、，､]/).map(s=>s.trim());
+  if(p.length<2||p.length>3||!p[0])return null;
+  const pm=p[1].replace(/円|¥|￥/g,'').trim();
+  if(!/^\d+(\.\d+)?$/.test(pm))return null;
+  let qty=1,u='';
+  if(p[2]){const m=p[2].match(/^(\d+)\s*(\D*)$/);if(!m)return null;qty=+m[1];u=m[2].trim()}
+  const e=MAP.get(key(p[0]));
+  return{id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:e?e[0]:p[0],price:+pm,qty:qty,unit:u||(e?e[1]:'点')};
+}
+const fmt=n=>n.toLocaleString('ja-JP');
+
+function render(f){cur===null?home():page(f)}
+
+function home(){
+  const rec=[...S.lists].reverse();
+  app.innerHTML=`<div class="band"><h1>リストメモ</h1></div>
+  <div class="nav"><button class="btn" id="new">リストを作成する</button></div>
+  ${rec.length?'<div class="sub">最近作成したリスト</div>':''}
+  <div>${rec.map(l=>`<div class="row link" data-id="${l.id}"><span class="grow">${esc(l.title)}</span><button class="x" title="削除">×</button></div>`).join('')}</div>`;
+  g('new').onclick=()=>{
+    S.no++;
+    const L={id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),no:S.no,title:'リスト'+S.no,items:[]};
+    S.lists.push(L);save();cur=L.id;editId=null;render('ni');
+  };
+  app.querySelectorAll('.row.link').forEach(r=>{
+    r.onclick=()=>{cur=r.dataset.id;editId=null;render()};
+    r.querySelector('.x').onclick=e=>{
+      e.stopPropagation();
+      if(confirm('このリストを削除しますか？')){S.lists=S.lists.filter(l=>l.id!==r.dataset.id);save();render()}
+    };
+  });
+}
+
+/* 入力欄に残っている内容を保存してから戻る */
+function pend(L){
+  const ni=g('ni');
+  if(ni&&ni.value.trim()){const r=parse(ni.value.trim());if(r)L.items.push(r)}
+  save();
+}
+function bad(el){el.classList.add('err');const m=g('msg');if(m)m.hidden=false}
+
+function page(f){
+  const L=S.lists.find(l=>l.id===cur);
+  if(!L){cur=null;return home()}
+  let h=`<div class="band"><input class="title" id="tt" value="${esc(L.title)}" maxlength="30" aria-label="リスト名"></div>
+  <div class="nav"><button class="btn" id="back">←</button></div><div class="rule"></div><div id="rows">`;
+  L.items.forEach(it=>{
+    if(it.id===editId)h+=`<div class="tr inp" data-id="${it.id}"><span class="dot">○</span><input class="in" id="ed" value="${esc(it.name+','+it.price+','+it.qty+it.unit)}"></div>`;
+    else h+=`<div class="tr item" data-id="${it.id}"><span class="h">○</span><span class="c">${esc(it.name)}</span><span class="c">${fmt(it.price)}円</span><span class="c">${it.qty}<span class="unit" title="クリックで単位を変更">${esc(it.unit)}</span></span></div>`;
+  });
+  h+=`<div class="tr inp"><span class="dot">○</span><input class="in" id="ni" placeholder="名前、値段、本数" autocomplete="off"></div>
+  <div class="msg" id="msg" hidden>「名前、値段、本数」の形式で入力してください（値段・本数は数字）。</div>`;
+  if(L.items.length){
+    const sum=L.items.reduce((a,i)=>a+i.price*i.qty,0),q=L.items.reduce((a,i)=>a+i.qty,0);
+    h+=`<div class="tr total"><span class="dot">○</span><span class="c">合計</span><span class="c">${fmt(sum)}円</span><span class="c">${fmt(q)}個</span></div>`;
+  }
+  app.innerHTML=h+'</div>';
+
+  const tt=g('tt'),rows=g('rows'),ni=g('ni');
+  tt.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)tt.blur()};
+  tt.onchange=()=>{L.title=tt.value.trim()||'リスト'+L.no;tt.value=L.title;save()};
+  g('back').onclick=()=>{pend(L);cur=null;editId=null;render()};
+
+  ni.oninput=()=>{ni.classList.remove('err');g('msg').hidden=true};
+  ni.onkeydown=e=>{
+    if(e.key!=='Enter'||e.isComposing||e.keyCode===229)return;
+    e.preventDefault();
+    const v=ni.value.trim();if(!v)return;
+    const r=parse(v);if(!r){bad(ni);return}
+    L.items.push(r);save();render('ni');
+  };
+
+  rows.querySelectorAll('.item .c').forEach(t=>t.onclick=()=>{editId=t.parentNode.dataset.id;render()});
+
+  rows.querySelectorAll('.unit').forEach(u=>u.onclick=e=>{
+    e.stopPropagation();
+    const it=L.items.find(i=>i.id===u.closest('.tr').dataset.id);
+    const s=document.createElement('select');
+    (UNITS.includes(it.unit)?UNITS:[it.unit,...UNITS]).forEach(x=>s.add(new Option(x,x)));
+    s.value=it.unit;
+    s.onchange=()=>{it.unit=s.value;save();render()};
+    s.onblur=()=>render();
+    u.replaceWith(s);s.focus();
+  });
+
+  const ed=g('ed');
+  if(ed){
+    ed.focus();ed.setSelectionRange(ed.value.length,ed.value.length);
+    const fin=blur=>{
+      if(editId===null)return;
+      const it=L.items.find(i=>i.id===editId),v=ed.value.trim(),r=v?parse(v):null;
+      if(v&&r)Object.assign(it,{name:r.name,price:r.price,qty:r.qty,unit:r.unit});
+      else if(!v&&!blur)L.items=L.items.filter(i=>i!==it);
+      else if(v&&!blur){bad(ed);return}
+      editId=null;save();render(blur?undefined:'ni');
+    };
+    ed.oninput=()=>ed.classList.remove('err');
+    ed.onkeydown=e=>{
+      if(e.isComposing||e.keyCode===229)return;
+      if(e.key==='Enter'){e.preventDefault();fin(false)}
+      else if(e.key==='Escape'){editId=null;render()}
+    };
+    ed.onblur=()=>fin(true);
+  }else if(f==='ni')ni.focus();
+
+  /* 「○」: 上下ドラッグで並び替え / 右から左へスライドで削除 */
+  rows.querySelectorAll('.item .h').forEach(hd=>hd.onpointerdown=e=>{
+    e.preventDefault();
+    const row=hd.parentNode,x0=e.clientX,y0=e.clientY;
+    let mode=null,dx=0;
+    const mv=ev=>{
+      const ax=ev.clientX-x0,ay=ev.clientY-y0;
+      if(!mode){
+        if(Math.abs(ax)<6&&Math.abs(ay)<6)return;
+        mode=(ax<0&&Math.abs(ax)>Math.abs(ay))?'swipe':'move';
+        row.classList.add(mode==='swipe'?'swipe':'drag');
+      }
+      if(mode==='swipe'){dx=Math.min(0,ax);row.style.transform='translateX('+dx+'px)';return}
+      const others=[...rows.querySelectorAll('.item')].filter(r=>r!==row);
+      const t=others.find(r=>{const b=r.getBoundingClientRect();return ev.clientY<b.top+b.height/2});
+      if(t)rows.insertBefore(row,t);
+      else if(others.length)rows.insertBefore(row,others[others.length-1].nextSibling);
+    };
+    const up=()=>{
+      document.removeEventListener('pointermove',mv);
+      document.removeEventListener('pointerup',up);
+      document.removeEventListener('pointercancel',up);
+      if(mode==='swipe'&&dx<-80){
+        row.style.transition='transform .2s,opacity .2s';
+        row.style.transform='translateX(-100%)';row.style.opacity='0';
+        setTimeout(()=>{L.items=L.items.filter(i=>i.id!==row.dataset.id);save();render()},200);
+        return;
+      }
+      if(mode==='move'){
+        const order=[...rows.querySelectorAll('.item')].map(r=>r.dataset.id);
+        L.items.sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
+        save();
+      }
+      render();
+    };
+    document.addEventListener('pointermove',mv);
+    document.addEventListener('pointerup',up);
+    document.addEventListener('pointercancel',up);
+  });
+}
+
+render();
+</script>
+</body>
+</html>
